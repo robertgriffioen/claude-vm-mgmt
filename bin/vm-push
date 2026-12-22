@@ -39,7 +39,11 @@ parent=${parent:-/}
 # Check where we really are after the cd ($PWD is only bash's record), so swapping a path for a symlink has no effect.
 cd -P -- "$parent"
 
-case "$(/usr/bin/pwd -P)/" in
+IFS= read -r -d '' cwd < <(
+  realpath -ez -- .
+) || die "cannot resolve working directory"
+
+case "$cwd/" in
   "${ROOT}/"*) ;;
   *) die "${src} is not inside ${ROOT}" ;;
 esac
