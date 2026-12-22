@@ -41,10 +41,13 @@ check "KVM is available to ${URI}" virsh -c ${URI} domcapabilities --virttype kv
 for pool in ${POOL} images; do
   check "storage pool ${pool} is running" bash -c "virsh -c ${URI} pool-info ${pool} | grep -Eq '^State:\s+running'"
 done
-check "/usr/local/bin/vm-ssh is root:root 755" test "$(stat -c '%U %G %a' /usr/local/bin/vm-ssh 2>&1)" = "root root 755"
-check "/usr/local/bin/vm-ssh is the same as bin/vm-ssh" cmp -s "$(dirname "$0")/bin/vm-ssh" /usr/local/bin/vm-ssh
+for tool in vm-ssh vm-push; do
+  check "/usr/local/bin/${tool} is root:root 755" test "$(stat -c '%U %G %a' /usr/local/bin/${tool} 2>&1)" = "root root 755"
+  check "/usr/local/bin/${tool} is the same as bin/${tool}" cmp -s "$(dirname "$0")/bin/${tool}" /usr/local/bin/${tool}
+done
 check "ssh key ~/.ssh/pgv_ed25519 exists" test -s "${HOME}/.ssh/pgv_ed25519" -a -s "${HOME}/.ssh/pgv_ed25519.pub"
 check_not "vm-ssh refuses a host outside the network" /usr/local/bin/vm-ssh nobody@github.com true
+check "vm-push refuses a file outside ~/projects" bash -c "/usr/local/bin/vm-push /etc/hostname nobody@192.168.130.2:/tmp 2>&1 | grep -q 'is not inside'"
 
 echo "== A test VM on ${BRIDGE} (no disk; it only tries a network boot)"
 virsh -c ${URI} destroy ${TEST_VM} >/dev/null 2>&1
