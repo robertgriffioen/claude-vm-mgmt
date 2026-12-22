@@ -1,0 +1,53 @@
+#!/bin/bash
+# vm-push: copy a file or directory from ~/projects to a VM on the pgvillage network.
+#
+#   vm-push <file|dir> <user>@<vm>:<absolute dir>
+#
+# The file or directory lands inside <absolute dir>, which is created if needed. Existing files are overwritten;
+# files that only exist on the VM are kept. vm-ssh makes the connection and checks <user>@<vm>.
+
+set -euo pipefail
+export PATH=/usr/bin:/bin
+unset TAR_OPTIONS CDPATH
+
+ROOT=$(realpath -e -- "$(getent passwd "$(id -un)" | cut -d: -f6)/projects")
+
+die() {
+  echo "vm-push: $1" >&2
+  exit 2
+}
+
+[ $# -eq 2 ] || die "usage: vm-push <file|dir> <user>@<vm>:<absolute dir>"
+
+# Plain characters only: the directory becomes part of a command on the VM.
+[[ $2 =~ ^([^:]+):(/[A-Za-z0-9._/-]*)$ ]] || die "expected <user>@<vm>:<absolute dir>, got '$2'"
+dest=${BASH_REMATCH[1]}
+dir=${BASH_REMATCH[2]}
+
+IFS= read -r -d '' src < <(
+  realpath -ez -- "$1"
+) || die "no such file or directory: $1"
+
+name=${src##*/}
+parent=${src%/*}
+parent=${parent:-/}
+
+[[ -n "$name" && "$name" != "." && "$name" != ".." ]] \
+  || die "invalid source name"
+
+# Only from ~/projects: this runs outside Claude's sandbox, so it could read files that the sandbox hides.
+# Check where we really are after the cd ($PWD is only bash's record), so swapping a path for a symlink has no effect.
+cd -P -- "$parent"
+
+IFS= read -r -d '' cwd < <(
+  realpath -ez -- .
+) || die "cannot resolve working directory"
+
+case "$cwd/" in
+  "${ROOT}/"*) ;;
+  *) die "${src} is not inside ${ROOT}" ;;
+esac
+
+# tar stores symlinks as symlinks, it doesn't follow them. --no-same-owner: on the VM the login user owns the files.
+tar -cf - -- "./${name}" \
+  | /usr/local/bin/vm-ssh "${dest}" "mkdir -p '${dir}' && tar --no-same-owner -xf - -C '${dir}'"
