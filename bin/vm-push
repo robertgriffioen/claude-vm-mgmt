@@ -24,14 +24,23 @@ die() {
 dest=${BASH_REMATCH[1]}
 dir=${BASH_REMATCH[2]}
 
-src=$(realpath -e -- "$1") || die "no such file or directory: $1"
-name=$(basename -- "${src}")
+IFS= read -r -d '' src < <(
+  realpath -ez -- "$1"
+) || die "no such file or directory: $1"
+
+name=${src##*/}
+parent=${src%/*}
+parent=${parent:-/}
+
+[[ -n "$name" && "$name" != "." && "$name" != ".." ]] \
+  || die "invalid source name"
 
 # Only from ~/projects: this runs outside Claude's sandbox, so it could read files that the sandbox hides.
-# Enter the parent first and check where we really are, so swapping a path for a symlink afterwards has no effect.
-cd -P -- "$(dirname -- "${src}")"
+# Check where we really are after the cd ($PWD is only bash's record), so swapping a path for a symlink has no effect.
+cd -P -- "$parent"
+
 case "$(/usr/bin/pwd -P)/" in
-  "${ROOT}"/*) ;;
+  "${ROOT}/"*) ;;
   *) die "${src} is not inside ${ROOT}" ;;
 esac
 
