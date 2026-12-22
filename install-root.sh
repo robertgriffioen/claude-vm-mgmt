@@ -55,7 +55,9 @@ if ! virsh -c qemu:///system net-info "${NETWORK}" >/dev/null 2>&1; then
   virsh -c qemu:///system net-define "${DIR}/network/${NETWORK}.xml"
 fi
 virsh -c qemu:///system net-autostart "${NETWORK}"
-if ! virsh -c qemu:///system net-info "${NETWORK}" | grep -Eq '^Active:\s+yes'; then
+# Not `virsh | grep -q`: grep stops at the match, virsh then gets a SIGPIPE and pipefail makes the check fail.
+NETWORK_INFO=$(LC_ALL=C virsh -c qemu:///system net-info "${NETWORK}")
+if ! grep -Eq '^Active:\s+yes' <<< "${NETWORK_INFO}"; then
   virsh -c qemu:///system net-start "${NETWORK}"
 fi
 
